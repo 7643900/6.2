@@ -1,0 +1,70 @@
+const express = require("express");
+const jwt = require("jsonwebtoken");
+const bodyParser = require("body-parser");
+
+const app = express();
+app.use(bodyParser.json());
+
+// Secret Key (Keep Secure in .env in real projects)
+const JWT_SECRET = "MY_SUPER_SECRET_KEY";
+
+// Dummy User (In real use DB)
+const user = {
+  id: 1,
+  username: "ankit",
+  password: "12345",
+  balance: 10000
+};
+
+// ---------------------- LOGIN (Generate JWT) ----------------------
+app.post("/login", (req, res) => {
+  const { username, password } = req.body;
+
+  if (username === user.username && password === user.password) {
+    const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: "1h" });
+    res.json({ message: "Login successful", token });
+  } else {
+    res.status(401).json({ message: "Invalid credentials" });
+  }
+});
+
+// ---------------------- AUTH MIDDLEWARE ----------------------
+function verifyToken(req, res, next) {
+  const authHeader = req.headers["authorization"];
+  if (!authHeader) return res.status(403).json({ message: "Token missing" });
+
+  const token = authHeader.split(" ")[1]; // Bearer <token>
+  if (!token) return res.status(403).json({ message: "Token missing" });
+
+  jwt.verify(token, JWT_SECRET, (err, decoded) => {
+    if (err) return res.status(401).json({ message: "Invalid or expired token" });
+    req.userId = decoded.userId;
+    next();
+  });
+}
+
+// ---------------------- PROTECTED ROUTES ----------------------
+app.get("/balance", verifyToken, (req, res) => {
+  res.json({ balance: user.balance });
+});
+
+app.post("/deposit", verifyToken, (req, res) => {
+  const { amount } = req.body;
+  user.balance += amount;
+  res.json({ message: "Deposit successful", newBalance: user.balance });
+});
+
+app.post("/withdraw", verifyToken, (req, res) => {
+  const { amount } = req.body;
+  if (user.balance >= amount) {
+    user.balance -= amount;
+    res.json({ message: "Withdrawal successful", newBalance: user.balance });
+  } else {
+    res.status(400).json({ message: "Insufficient balance" });
+  }
+});
+
+// ---------------------- START SERVER ----------------------
+app.listen(5000, () => {
+  console.log("Server running at http://localhost:5000");
+});
